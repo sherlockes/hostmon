@@ -33,3 +33,33 @@ Webapp mobile-first (PWA-ready) con **FastAPI + SQLite** para monitorizar el est
    docker compose up -d --build
    ```
 4. Expón `hostmon:8080` a través de tu proxy inverso (por ejemplo, Nginx Proxy Manager en la red `proxy`).
+
+## Copia de seguridad y recuperación
+
+El repositorio solo contiene el código y el `docker-compose.yml`. La configuración real vive fuera de Git y es lo que hay que respaldar para poder recuperarla si el servidor desaparece:
+
+- **`data/hostmon.db`**: hosts, redes, ubicaciones, ajustes e historial. Es el grueso de la configuración.
+- **`.env`**: tokens (Telegram, Headscale, ZeroTier, WireGuard) y parámetros de chequeo. Guárdalo con permisos `600` y nunca lo subas al repositorio; lo mismo vale para la base de datos, que contiene IPs y MACs de tu red.
+- **`~/.ssh/known_hosts`** (opcional): las huellas de los hosts a los que conecta el contenedor. Es regenerable aceptando las huellas de nuevo, pero guardarlo evita avisos al restaurar.
+
+Recomendaciones:
+
+- Haz la copia **cifrada y fuera del servidor** (por ejemplo, restic o borg contra un destino remoto). Una copia en el mismo disco no protege ante la pérdida del servidor, y la contraseña de la copia debe estar en tu gestor de contraseñas, no solo en el propio servidor.
+- La base de datos usa SQLite en modo WAL: **no copies el fichero en caliente** tal cual, porque una copia pillada a mitad de escritura puede salir corrupta. Genera antes una copia consistente y respalda esa:
+  ```bash
+  sqlite3 data/hostmon.db ".backup 'data/hostmon-backup.db'"
+  sqlite3 data/hostmon-backup.db "PRAGMA integrity_check;"
+  ```
+- **Clave SSH**: el compose monta la clave privada *cliente* del usuario (`~/.ssh/id_ed25519`), con la que HostMon entra en los Jump Hosts. Guardarla en la copia permite restaurar y seguir funcionando sin tocar los hosts, pero si el desastre es un compromiso del servidor hay que rotarla y revocar la pública antigua en cada host, no restaurarla. La alternativa es no respaldarla: en un servidor nuevo generas una clave nueva y autorizas su pública en los Jump Hosts. Las *host keys* del servidor (`/etc/ssh/ssh_host_*`) cambiarán en cualquier caso; basta aceptar la nueva huella tras verificarla.
+- Ten en cuenta las **dependencias externas** que el compose da por hechas: la red Docker `proxy` (externa), tu proxy inverso, Headscale si usas la API de Tailscale, y el socket de tailscaled del host (`/var/run/tailscale/tailscaled.sock`) si consultas el estado local de Tailscale.
+
+Orden de restauración en un servidor nuevo:
+
+1. Clona este repositorio.
+2. Crea la red externa si no existe: `docker network create proxy`.
+3. Restaura `.env` (permisos `600`) y la base de datos en `data/hostmon.db` (si respaldaste la copia consistente, renómbrala a `hostmon.db`).
+4. Restaura la clave SSH cliente o genera una nueva y autoriza su pública en los Jump Hosts; restaura o regenera `known_hosts` y tu `~/.ssh/config`.
+5. Levanta las dependencias que uses (proxy inverso, Headscale, Tailscale en el host).
+6. Arranca con `docker compose up -d --build` y comprueba que los hosts vuelven a chequearse y que llegan las alertas.
+
+Y prueba la restauración de vez en cuando en una carpeta temporal: una copia no probada es solo una hipótesis.
