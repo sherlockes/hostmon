@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0b1120">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>HostMon · Monitor de Redes</title>
+    <link rel="manifest" href="/static/manifest.json">
+    <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/static/styles.css?v={{ asset_version }}">
+</head>
+<body>
+    <div class="app-shell">
+        <!-- Top Header -->
+        <header class="topbar">
+            <div class="topbar-brand">
+                <img src="/static/icon.svg" alt="HostMon" class="brand-logo">
+                <div>
+                    <h1>HostMon</h1>
+                    <p id="lastUpdateText" class="subtitle">Actualizando...</p>
+                </div>
+            </div>
+
+            <nav class="desktop-nav" aria-label="Navegación principal">
+                <button class="nav-btn active" data-tab="hosts">Hosts</button>
+                <button class="nav-btn" data-tab="networks">Redes</button>
+                <button class="nav-btn" data-tab="locations">Ubicaciones</button>
+                <button class="nav-btn" data-tab="settings">Ajustes</button>
+            </nav>
+
+            <div class="topbar-actions">
+                <button id="btnCheckAll" class="icon-btn" title="Comprobar todos ahora" aria-label="Comprobar todos">
+                    <span id="checkAllSpinner">↻</span>
+                </button>
+                <button id="btnPrimaryAdd" class="primary-btn">+ Host</button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- TAB: HOSTS -->
+            <section id="tab-hosts" class="tab-panel active">
+                <div class="kpi-strip" id="kpiStrip">
+                    <button class="kpi-pill active" data-status-filter="all">
+                        <span class="kpi-num" id="kpiTotal">0</span>
+                        <span class="kpi-label">Todos</span>
+                    </button>
+                    <button class="kpi-pill kpi-online" data-status-filter="online">
+                        <span class="kpi-num" id="kpiOnline">0</span>
+                        <span class="kpi-label">Online</span>
+                    </button>
+                    <button class="kpi-pill kpi-offline" data-status-filter="offline">
+                        <span class="kpi-num" id="kpiOffline">0</span>
+                        <span class="kpi-label">Offline</span>
+                    </button>
+                    <button class="kpi-pill kpi-scheduled" data-status-filter="other">
+                        <span class="kpi-num" id="kpiOther">0</span>
+                        <span class="kpi-label">Otros</span>
+                    </button>
+                </div>
+
+                <div id="hostsGrid" class="cards-grid hosts-grid"></div>
+            </section>
+
+            <!-- TAB: NETWORKS -->
+            <section id="tab-networks" class="tab-panel">
+                <div class="section-header">
+                    <div>
+                        <h2>Redes</h2>
+                        <p class="muted">Define tus redes. Las de tipo <strong>LAN Remota</strong> seleccionan automáticamente como Jump Host cualquier host de la subred accesible por Tailscale o ZeroTier.</p>
+                    </div>
+                    <button class="primary-btn" onclick="openNetworkModal()">+ Nueva Red</button>
+                </div>
+                <div id="networksGrid" class="cards-grid"></div>
+            </section>
+
+            <!-- TAB: LOCATIONS -->
+            <section id="tab-locations" class="tab-panel">
+                <div class="section-header">
+                    <div>
+                        <h2>Ubicaciones</h2>
+                        <p class="muted">Agrupa dispositivos por sede y asocia la red a la que pertenece cada ubicación.</p>
+                    </div>
+                    <button class="primary-btn" onclick="openLocationModal()">+ Nueva Ubicación</button>
+                </div>
+                <div id="locationsGrid" class="cards-grid"></div>
+            </section>
+
+            <!-- TAB: SETTINGS & DISCOVER -->
+            <section id="tab-settings" class="tab-panel">
+                <div class="settings-grid">
+                    <!-- Integrations Status -->
+                    <div class="panel-card">
+                        <h3>Estado de Integraciones</h3>
+                        <div id="integrationsList" class="integration-list"></div>
+                    </div>
+
+                    <!-- Monitor Settings -->
+                    <div class="panel-card">
+                        <h3>Monitorización y Alertas</h3>
+                        <form id="settingsForm" class="form-stack">
+                            <div class="form-row-2">
+                                <label class="field">
+                                    <span>Intervalo (seg)</span>
+                                    <input type="number" id="setCheckInterval" min="5" max="86400" required>
+                                </label>
+                                <label class="field">
+                                    <span>Reintentos</span>
+                                    <input type="number" id="setCheckRetries" min="1" max="10" required>
+                                </label>
+                            </div>
+                            <label class="field">
+                                <span>Espera entre reintentos (seg)</span>
+                                <input type="number" id="setRetryDelay" min="0" max="30" required>
+                            </label>
+
+                            <div class="switch-list">
+                                <label class="switch-row">
+                                    <span>Notificar cuando pase a OFFLINE</span>
+                                    <input type="checkbox" id="setNotifyOffline">
+                                </label>
+                                <label class="switch-row">
+                                    <span>Notificar cuando vuelva a ONLINE</span>
+                                    <input type="checkbox" id="setNotifyOnline">
+                                </label>
+                                <label class="switch-row">
+                                    <span>Notificar conexión fuera de horario</span>
+                                    <input type="checkbox" id="setNotifyOffSchedule">
+                                </label>
+                                <label class="switch-row">
+                                    <span>Notificar al iniciar el servicio</span>
+                                    <input type="checkbox" id="setNotifyStartup">
+                                </label>
+                                <label class="switch-row">
+                                    <span>Notificar errores de API (ZT/Headscale/WG)</span>
+                                    <input type="checkbox" id="setNotifyApiError">
+                                </label>
+                            </div>
+
+                            <div class="btn-row">
+                                <button type="submit" class="primary-btn full-mobile">Guardar Ajustes</button>
+                                <button type="button" class="secondary-btn" onclick="testTelegram()">Probar Telegram</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Discovery -->
+                    <div class="panel-card">
+                        <div class="card-top-row">
+                            <div>
+                                <h3>Descubrir Dispositivos</h3>
+                                <p class="muted">Busca nodos en ZeroTier, Headscale/Tailscale, WireGuard y redes con CIDR.</p>
+                            </div>
+                            <button id="btnDiscover" class="secondary-btn" onclick="runDiscovery()">Escanear</button>
+                        </div>
+                        <div id="discoverResults" class="discover-results"></div>
+                    </div>
+
+                    <!-- SSH Config Import -->
+                    <div class="panel-card">
+                        <h3>Importar desde SSH Config</h3>
+                        <p class="muted">Pega el contenido de un archivo <code>~/.ssh/config</code> (compatible con formato <code>zerotier-monitor</code>) para migrar hosts a SQLite.</p>
+                        <div class="form-stack">
+                            <label class="field">
+                                <span>Ubicación por defecto</span>
+                                <select id="importLocationId"></select>
+                            </label>
+                            <textarea id="importSshContent" rows="5" placeholder="Host mi_servidor # Descripción # # libre # unmute&#10;HostName 192.168.20.20"></textarea>
+                            <div class="btn-row">
+                                <button type="button" class="primary-btn" onclick="importSshText()">Importar Texto</button>
+                                <button type="button" id="btnImportMounted" class="secondary-btn hidden" onclick="importMountedSsh()">Importar archivo montado</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Mobile Bottom Navigation -->
+        <nav class="bottom-nav" aria-label="Navegación móvil">
+            <button class="bottom-nav-btn active" data-tab="hosts">
+                <span class="nav-ico">🖥️</span>
+                <span>Hosts</span>
+            </button>
+            <button class="bottom-nav-btn" data-tab="networks">
+                <span class="nav-ico">🌐</span>
+                <span>Redes</span>
+            </button>
+            <button class="bottom-nav-btn" data-tab="locations">
+                <span class="nav-ico">📍</span>
+                <span>Ubicaciones</span>
+            </button>
+            <button class="bottom-nav-btn" data-tab="settings">
+                <span class="nav-ico">⚙️</span>
+                <span>Ajustes</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- MODAL: HOST FORM -->
+    <div id="hostModal" class="modal-backdrop hidden">
+        <div class="modal-sheet">
+            <div class="modal-header">
+                <h3 id="hostModalTitle">Nuevo Host</h3>
+                <button class="close-btn" onclick="closeModal('hostModal')">✕</button>
+            </div>
+            <form id="hostForm" class="modal-body form-stack">
+                <input type="hidden" id="hostId">
+                <div class="form-row-2">
+                    <label class="field">
+                        <span>Nombre *</span>
+                        <input type="text" id="hostName" required placeholder="Ej: Proxmox01">
+                    </label>
+                    <label class="field">
+                        <span>Descripción</span>
+                        <input type="text" id="hostDesc" placeholder="Servidor principal">
+                    </label>
+                </div>
+
+                <label class="field">
+                    <span>Ubicación <small id="hostLocationNetHint" class="muted" style="font-weight:400"></small></span>
+                    <select id="hostLocation"></select>
+                </label>
+
+                <div class="section-divider">Direcciones IP</div>
+                <div class="form-row-2">
+                    <label class="field">
+                        <span>IP Local o Pública / Dominio</span>
+                        <input type="text" id="hostIpLocal" placeholder="192.168.20.50 o host.dominio.com">
+                    </label>
+                    <label class="field">
+                        <span>IP WireGuard</span>
+                        <input type="text" id="hostIpWg" placeholder="10.66.66.x">
+                    </label>
+                </div>
+                <div class="form-row-2">
+                    <label class="field">
+                        <span>IP ZeroTier</span>
+                        <input type="text" id="hostIpZt" placeholder="192.168.50.x">
+                    </label>
+                    <label class="field">
+                        <span>IP Tailscale</span>
+                        <input type="text" id="hostIpTs" placeholder="100.64.0.x">
+                    </label>
+                </div>
+
+                <div class="section-divider">Monitorización</div>
+                <div class="form-row-2">
+                    <label class="field">
+                        <span>Método de chequeo</span>
+                        <select id="hostMethod" onchange="toggleSshFields()">
+                            <option value="ping">Ping (ICMP / Jump Host)</option>
+                            <option value="ssh">Acceso SSH</option>
+                            <option value="zerotier">ZeroTier API</option>
+                            <option value="tailscale">Tailscale / Headscale</option>
+                            <option value="wireguard">WireGuard</option>
+                            <option value="multi">Multi-red (cualquier IP activa)</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>IP a comprobar</span>
+                        <select id="hostTarget">
+                            <option value="auto">Automática</option>
+                            <option value="local">Local / Pública</option>
+                            <option value="zerotier">ZeroTier</option>
+                            <option value="tailscale">Tailscale</option>
+                            <option value="wireguard">WireGuard</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div id="sshFieldsGroup" class="form-row-2">
+                    <label class="field">
+                        <span>Usuario SSH (acceso / salto)</span>
+                        <input type="text" id="hostSshUser" placeholder="usuario / pi / root">
+                    </label>
+                    <label class="field">
+                        <span>Puerto SSH</span>
+                        <input type="number" id="hostSshPort" value="22" min="1" max="65535">
+                    </label>
+                </div>
+
+                <div class="form-row-2">
+                    <label class="field">
+                        <span>Horario</span>
+                        <input type="text" id="hostSchedule" value="libre" placeholder="libre, 0-24, 8-18">
+                    </label>
+                    <label class="field">
+                        <span>MAC (opcional)</span>
+                        <input type="text" id="hostMac" placeholder="AA:BB:CC:DD:EE:FF">
+                    </label>
+                </div>
+
+                <div class="switch-list">
+                    <label class="switch-row">
+                        <span>Monitorización activa</span>
+                        <input type="checkbox" id="hostEnabled" checked>
+                    </label>
+                    <label class="switch-row">
+                        <span>Silenciar alertas Telegram (Mute)</span>
+                        <input type="checkbox" id="hostMute">
+                    </label>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="secondary-btn" onclick="closeModal('hostModal')">Cancelar</button>
+                    <button type="submit" class="primary-btn">Guardar Host</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: HOST DETAIL -->
+    <div id="hostDetailModal" class="modal-backdrop hidden" onclick="closeModalOnBackdrop(event, 'hostDetailModal')">
+        <div class="modal-sheet">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <h3 id="detailTitle">Detalle del Host</h3>
+                    <p id="detailSubtitle" class="modal-subtitle hidden"></p>
+                </div>
+                <button class="close-btn" onclick="closeModal('hostDetailModal')">✕</button>
+            </div>
+            <div id="hostDetailBody" class="modal-body"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: HOST CHECK PROGRESS -->
+    <div id="hostCheckModal" class="modal-backdrop modal-backdrop-top hidden" onclick="closeModalOnBackdrop(event, 'hostCheckModal')">
+        <div class="modal-sheet modal-sheet-sm">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <div class="check-modal-title-row">
+                        <span id="hostCheckSpinner" class="check-header-spinner" aria-hidden="true">↻</span>
+                        <h3 id="hostCheckTitle">Comprobando host</h3>
+                    </div>
+                    <p id="hostCheckSubtitle" class="modal-subtitle hidden"></p>
+                </div>
+                <button class="close-btn" onclick="closeHostCheckModal()" title="Continuar en segundo plano">✕</button>
+            </div>
+            <div class="modal-body check-modal-body">
+                <div class="check-progress-block">
+                    <div class="check-progress-meta">
+                        <span id="hostCheckPhase" class="check-phase-text">Iniciando...</span>
+                        <span id="hostCheckPct" class="check-pct-text">0%</span>
+                    </div>
+                    <div class="check-progress-track">
+                        <div id="hostCheckBar" class="check-progress-fill" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div id="hostCheckSteps" class="check-steps-list"></div>
+                <div id="hostCheckSummary" class="check-summary-box hidden"></div>
+                <div class="modal-footer">
+                    <button type="button" id="hostCheckDismissBtn" class="secondary-btn" onclick="closeHostCheckModal()">Segundo plano</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: NETWORK FORM -->
+    <div id="networkModal" class="modal-backdrop hidden">
+        <div class="modal-sheet">
+            <div class="modal-header">
+                <h3 id="networkModalTitle">Nueva Red</h3>
+                <button class="close-btn" onclick="closeModal('networkModal')">✕</button>
+            </div>
+            <form id="networkForm" class="modal-body form-stack">
+                <input type="hidden" id="netId">
+                <div class="form-row-2">
+                    <label class="field">
+                        <span>Nombre *</span>
+                        <input type="text" id="netName" required placeholder="Ej: Remota Pueblo">
+                    </label>
+                    <label class="field">
+                        <span>Tipo</span>
+                        <select id="netType">
+                            <option value="remote">LAN Remota (Jump dinámico ZT/TS)</option>
+                            <option value="local">Red directa del VPS</option>
+                            <option value="zerotier">ZeroTier</option>
+                            <option value="tailscale">Tailscale / Headscale</option>
+                            <option value="wireguard">WireGuard</option>
+                            <option value="public">Pública (Internet)</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="form-row-2">
+                    <label class="field">
+                        <span>Subred CIDR (opcional)</span>
+                        <input type="text" id="netCidr" placeholder="192.168.1.0/24">
+                    </label>
+                    <label class="field">
+                        <span>Color</span>
+                        <input type="color" id="netColor" value="#10b981">
+                    </label>
+                </div>
+                <label class="field">
+                    <span>Descripción</span>
+                    <input type="text" id="netDesc" placeholder="Descripción de la red">
+                </label>
+
+                <p class="muted" style="font-size:0.82rem;margin:0">
+                    Para redes <strong>LAN Remota</strong>, HostMon elige automáticamente como máquina de salto cualquier host de la subred accesible por Tailscale o ZeroTier.
+                </p>
+
+                <div class="modal-footer">
+                    <button type="button" class="secondary-btn" onclick="closeModal('networkModal')">Cancelar</button>
+                    <button type="submit" class="primary-btn">Guardar Red</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: LOCATION FORM -->
+    <div id="locationModal" class="modal-backdrop hidden">
+        <div class="modal-sheet">
+            <div class="modal-header">
+                <h3 id="locationModalTitle">Nueva Ubicación</h3>
+                <button class="close-btn" onclick="closeModal('locationModal')">✕</button>
+            </div>
+            <form id="locationForm" class="modal-body form-stack">
+                <input type="hidden" id="locId">
+                <div class="form-row-2">
+                    <label class="field">
+                        <span>Nombre *</span>
+                        <input type="text" id="locName" required placeholder="Ej: Casa / Oficina">
+                    </label>
+                    <label class="field">
+                        <span>Icono (Emoji)</span>
+                        <input type="text" id="locIcon" value="📍" maxlength="8">
+                    </label>
+                </div>
+                <div class="form-row-2">
+                    <label class="field">
+                        <span>Color</span>
+                        <input type="color" id="locColor" value="#3b82f6">
+                    </label>
+                    <label class="field">
+                        <span>Descripción</span>
+                        <input type="text" id="locDesc" placeholder="Detalles de la ubicación">
+                    </label>
+                </div>
+                <label class="field">
+                    <span>Red de la ubicación</span>
+                    <select id="locNetwork"></select>
+                </label>
+                <div class="modal-footer">
+                    <button type="button" class="secondary-btn" onclick="closeModal('locationModal')">Cancelar</button>
+                    <button type="submit" class="primary-btn">Guardar Ubicación</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="/static/app.js?v={{ asset_version }}"></script>
+</body>
+</html>

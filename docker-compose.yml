@@ -1,0 +1,36 @@
+services:
+  hostmon:
+    build: .
+    container_name: hostmon
+    user: "1000:1000"
+    cap_add:
+      - NET_RAW
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - HOME=/home/usuario
+      - TZ=Europe/Madrid
+      - DB_PATH=/app/data/hostmon.db
+      - HEADSCALE_URL=${HEADSCALE_URL:-http://headscale:8080}
+      - TAILSCALE_SOCKET=/var/run/tailscale/tailscaled.sock
+      - SSH_CONFIG_IMPORT_PATH=/app/data/ssh_config
+    volumes:
+      - ./data:/app/data
+      - ~/.ssh/id_ed25519:/home/usuario/.ssh/id_ed25519:ro
+      - ~/.ssh/known_hosts:/home/usuario/.ssh/known_hosts
+      - ~/.ssh/config:/app/data/ssh_config:ro
+      - /var/run/tailscale/tailscaled.sock:/var/run/tailscale/tailscaled.sock
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - proxy
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  proxy:
+    external: true
