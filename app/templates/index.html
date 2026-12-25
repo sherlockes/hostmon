@@ -73,6 +73,19 @@
                     </div>
                     <button class="primary-btn" onclick="openNetworkModal()">+ Nueva Red</button>
                 </div>
+                <div class="panel-card zt-switch-card">
+                    <div class="card-top-row">
+                        <div>
+                            <h3>Interruptor ZeroTier</h3>
+                            <p class="muted" id="ztSwitchStatus">Consultando estado de la red…</p>
+                        </div>
+                        <label class="zt-switch" title="Habilitar o deshabilitar todos los miembros de la red ZeroTier configurada">
+                            <input type="checkbox" id="ztSwitchToggle" onchange="toggleZtSwitch(this)">
+                            <span class="zt-switch-slider"></span>
+                        </label>
+                    </div>
+                    <p class="muted">Al deshabilitar se desautorizan todos los miembros de la red configurada en <code>ZT_SWITCH_NETWORK</code> (sin borrarla); al habilitar se restaura el estado anterior. Ojo: perderás el puente a los equipos que solo se alcancen por esa red.</p>
+                </div>
                 <div id="networksGrid" class="cards-grid"></div>
             </section>
 

@@ -17,6 +17,7 @@ Webapp mobile-first (PWA-ready) con **FastAPI + SQLite** para monitorizar el est
 - **Diseñada para móvil**: interfaz oscura con barra de navegación inferior, tarjetas interactivas, copia de IP con un toque, filtros rápidos y modales tipo *bottom sheet*.
 - **Horarios y alertas Telegram**: soporta rangos horarios (`8-18`, `0-24`), modos opcionales (`libre`, `none`, `-`), periodo de cortesía y silencio por host (`mute`).
 - **Descubrimiento e importación**: escaneo de nodos desde ZeroTier, Headscale/Tailscale, WireGuard y subredes CIDR, además de importador de `~/.ssh/config`.
+- **Interruptor ZeroTier**: en la pestaña *Redes*, un switch deshabilita centralizadamente todos los miembros de la red indicada en `ZT_SWITCH_NETWORK` (por defecto, `ZT_NETWORK`) desautorizándolos en ZeroTier Central, sin borrar la red; al habilitarla se restaura el estado exacto anterior (miembros autorizados, nombres e IPs) desde una copia guardada en la base de datos. Útil para apagar de facto una red comprometida o en desuso y reactivarla al momento si hace falta.
 
 ## Despliegue
 

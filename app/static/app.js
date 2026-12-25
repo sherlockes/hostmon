@@ -1150,6 +1150,66 @@ document.getElementById('settingsForm').addEventListener('submit', async ev => {
     }
 });
 
+// ───────────────── ZEROTIER NETWORK SWITCH ─────────────────
+
+function renderZtSwitch(data) {
+    const statusEl = document.getElementById('ztSwitchStatus');
+    const toggle = document.getElementById('ztSwitchToggle');
+    if (!statusEl || !toggle) return;
+    if (!data || !data.configured) {
+        statusEl.textContent = 'No configurado: define ZT_TOKEN y ZT_SWITCH_NETWORK en el .env.';
+        toggle.checked = false;
+        toggle.disabled = true;
+        return;
+    }
+    toggle.disabled = false;
+    toggle.checked = Boolean(data.enabled);
+    const stateText = data.enabled ? 'Habilitada' : 'Deshabilitada';
+    statusEl.textContent = `${stateText} · ${data.authorized}/${data.total} miembros autorizados · red …${String(data.network_id || '').slice(-4)}`;
+}
+
+async function loadZtSwitch() {
+    try {
+        renderZtSwitch(await apiFetch('/api/zerotier/switch'));
+    } catch (err) {
+        const statusEl = document.getElementById('ztSwitchStatus');
+        if (statusEl) statusEl.textContent = `Error consultando ZeroTier: ${err.message}`;
+    }
+}
+
+async function toggleZtSwitch(toggle) {
+    const enabling = toggle.checked;
+    if (!enabling) {
+        const ok = confirm(
+            '¿Deshabilitar la red ZeroTier configurada?\n\n' +
+            'Se desautorizarán todos sus miembros (la red no se borra) y perderás el puente ' +
+            'a los equipos que solo se alcancen por esa red. Podrás rehabilitarla al momento ' +
+            'con este mismo interruptor.'
+        );
+        if (!ok) {
+            toggle.checked = true;
+            return;
+        }
+    }
+    toggle.disabled = true;
+    try {
+        const data = await apiFetch(
+            enabling ? '/api/zerotier/switch/enable' : '/api/zerotier/switch/disable',
+            { method: 'POST' }
+        );
+        renderZtSwitch(data);
+        showToast(enabling
+            ? `Red ZeroTier habilitada (${data.authorized}/${data.total} autorizados)`
+            : 'Red ZeroTier deshabilitada (0 autorizados)');
+    } catch (err) {
+        showToast(err.message);
+        await loadZtSwitch();
+    } finally {
+        toggle.disabled = false;
+    }
+}
+
 switchTab('hosts');
 loadDashboard();
+loadZtSwitch();
 setInterval(loadDashboard, 30000);

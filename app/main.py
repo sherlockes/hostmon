@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from app import config, database, monitor
+from app import config, database, monitor, zt_switch
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -321,6 +321,32 @@ async def api_delete_network(network_id: int):
     if not database.delete_network(network_id):
         raise HTTPException(status_code=404, detail="Red no encontrada")
     return {"deleted": True}
+
+
+# ───────────────── ZEROTIER NETWORK SWITCH ─────────────────
+
+@app.get("/api/zerotier/switch")
+async def api_zt_switch_status():
+    try:
+        return zt_switch.get_status()
+    except zt_switch.ZTSwitchError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/api/zerotier/switch/disable")
+async def api_zt_switch_disable():
+    try:
+        return zt_switch.disable()
+    except zt_switch.ZTSwitchError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/api/zerotier/switch/enable")
+async def api_zt_switch_enable():
+    try:
+        return zt_switch.enable()
+    except zt_switch.ZTSwitchError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
 
 
 # ───────────────── SETTINGS, DISCOVERY & IMPORT ─────────────────

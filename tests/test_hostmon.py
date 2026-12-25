@@ -2505,3 +2505,67 @@ def test_local_ip_recovery_by_mac_updates_ip(client, monkeypatch):
         assert res.json()["mac_mismatch"] is False
 
     monitor._mac_scan_last.clear()
+
+
+def test_zerotier_switch_disable_enable_restores_snapshot(client, monkeypatch):
+    from app import config, zt_switch
+
+    monkeypatch.setattr(config, "ZT_TOKEN", "token-de-prueba")
+    monkeypatch.setattr(config, "ZT_NETWORK", "red-monitorizada")
+    monkeypatch.setattr(config, "ZT_SWITCH_NETWORK", "red-vieja")
+
+    members = [
+        {"name": "equipo-a", "config": {"id": "aaaa000001", "authorized": True, "ipAssignments": ["192.168.50.10"]}},
+        {"name": "equipo-b", "config": {"id": "bbbb000002", "authorized": True, "ipAssignments": ["192.168.50.11"]}},
+        {"name": "equipo-c", "config": {"id": "cccc000003", "authorized": False, "ipAssignments": []}},
+    ]
+    posted = []
+
+    class FakeResp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return members
+
+    def fake_get(url, headers=None, timeout=None):
+        assert "/network/red-vieja/member" in url
+        return FakeResp()
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        posted.append((url, json))
+        node = url.rsplit("/", 1)[-1]
+        for m in members:
+            if m["config"]["id"] == node:
+                m["config"]["authorized"] = json["config"]["authorized"]
+                m["config"]["ipAssignments"] = json["config"]["ipAssignments"]
+                m["name"] = json["name"]
+        return FakeResp()
+
+    monkeypatch.setattr(zt_switch.httpx, "get", fake_get)
+    monkeypatch.setattr(zt_switch.httpx, "post", fake_post)
+
+    status = client.get("/api/zerotier/switch").json()
+    assert status["configured"] is True
+    assert status["total"] == 3 and status["authorized"] == 2 and status["enabled"] is True
+
+    disabled = client.post("/api/zerotier/switch/disable").json()
+    assert disabled["authorized"] == 0 and disabled["enabled"] is False and disabled["changed"] == 2
+    # Names and IPs preserved while deauthorised
+    assert members[0]["name"] == "equipo-a"
+    assert members[0]["config"]["ipAssignments"] == ["192.168.50.10"]
+
+    enabled = client.post("/api/zerotier/switch/enable").json()
+    # Exact previous state: a and b back, c stays deauthorised
+    assert enabled["authorized"] == 2 and enabled["enabled"] is True and enabled["changed"] == 2
+    assert members[2]["config"]["authorized"] is False
+    assert all("/network/red-vieja/" in url for url, _ in posted)
+
+
+def test_zerotier_switch_unconfigured(client, monkeypatch):
+    from app import config
+
+    monkeypatch.setattr(config, "ZT_SWITCH_NETWORK", "")
+    status = client.get("/api/zerotier/switch").json()
+    assert status["configured"] is False
+    assert client.post("/api/zerotier/switch/disable").status_code == 502

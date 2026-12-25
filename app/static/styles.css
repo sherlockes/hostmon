@@ -583,6 +583,59 @@ html, body {
     accent-color: var(--primary);
 }
 
+/* ZeroTier network switch */
+.zt-switch-card {
+    margin-bottom: 14px;
+}
+
+.zt-switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 56px;
+    height: 32px;
+    cursor: pointer;
+}
+
+.zt-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.zt-switch-slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    transition: background 0.2s;
+}
+
+.zt-switch-slider::before {
+    content: "";
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    left: 3px;
+    top: 3px;
+    border-radius: 50%;
+    background: #94a3b8;
+    transition: transform 0.2s, background 0.2s;
+}
+
+.zt-switch input:checked + .zt-switch-slider {
+    background: var(--primary);
+}
+
+.zt-switch input:checked + .zt-switch-slider::before {
+    transform: translateX(24px);
+    background: #fff;
+}
+
+.zt-switch input:disabled + .zt-switch-slider {
+    opacity: 0.5;
+}
+
 .btn-row {
     display: flex;
     flex-wrap: wrap;

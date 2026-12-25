@@ -26,6 +26,10 @@ PORT = _env_int("PORT", 8080)
 # ZeroTier
 ZT_TOKEN = os.getenv("ZT_TOKEN", "").strip()
 ZT_NETWORK = os.getenv("ZT_NETWORK", "").strip()
+# Network controlled by the centralised enable/disable switch in the UI.
+# Defaults to ZT_NETWORK; set it explicitly if the monitored network changes
+# but the switch must keep acting on the old one.
+ZT_SWITCH_NETWORK = os.getenv("ZT_SWITCH_NETWORK", "").strip()
 
 # Headscale / Tailscale
 HEADSCALE_URL = os.getenv("HEADSCALE_URL", "http://headscale:8080").strip().rstrip("/")
