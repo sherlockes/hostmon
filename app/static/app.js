@@ -343,23 +343,78 @@ function hostCardHtml(h) {
 
 // ───────────────── HOSTS AGRUPADOS POR UBICACIÓN ─────────────────
 
-// "Esperados" = equipos que deberían estar conectados ahora: habilitados
-// y dentro de su horario. Los programados (fuera de horario) y los
-// pausados no cuentan como error.
+// Horarios "libre" y equivalentes: el equipo puede estar o no, no se
+// espera que esté encendido (mismo criterio que el backend).
+const ON_DEMAND_SCHEDULES = ['none', '-', 'libre', 'opcional', 'ondemand'];
+const HOST_INTERFACES = [
+    ['ip_local', 'local_online', 'LOC'],
+    ['ip_zerotier', 'zerotier_online', 'ZT'],
+    ['ip_tailscale', 'tailscale_online', 'TS'],
+    ['ip_wireguard', 'wireguard_online', 'WG'],
+];
+
+// ¿Debería estar encendido ahora? Habilitado y dentro de su horario.
+// Los de horario libre nunca cuentan como esperados.
+function hostExpectedNow(h, hour = new Date().getHours()) {
+    if (h.enabled === false) return false;
+    const schedule = String(h.schedule || '').trim().toLowerCase();
+    if (ON_DEMAND_SCHEDULES.includes(schedule)) return false;
+    if (!schedule) return true;
+    const match = schedule.match(/^(\d{1,2})-(\d{1,2})$/);
+    if (!match) return true;
+    const start = Number(match[1]);
+    const end = Number(match[2]);
+    if (start === end) return true;
+    return start < end
+        ? (hour >= start && hour < end)
+        : (hour >= start || hour < end);
+}
+
 function locationStats(hosts) {
-    const stats = { total: hosts.length, expected: 0, online: 0, errors: [], scheduled: 0, paused: 0 };
+    const stats = {
+        total: hosts.length,   // registrados en la ubicación
+        expected: 0,           // deberían estar encendidos ahora
+        online: 0,             // están encendidos (incluye horario libre)
+        errors: [],            // esperados pero no localizados -> rojo
+        ifaceDown: [],         // interfaces caídas en equipos encendidos -> naranja
+        jumpOk: 0,             // máquinas de salto operativas
+        jumpFail: [],          // salto encendido pero no operativo -> naranja
+        ifacesUp: 0,           // interfaces disponibles
+        ifacesTotal: 0,        // interfaces que deberían estar
+        scheduled: 0,
+        paused: 0,
+    };
     hosts.forEach(h => {
+        if ((h.jump_status || '').toLowerCase() === 'ok') stats.jumpOk += 1;
         if (h.enabled === false) {
             stats.paused += 1;
-        } else if (h.status === 'OFFLINE (Scheduled)') {
-            stats.scheduled += 1;
-        } else {
+            return;
+        }
+        const expected = hostExpectedNow(h);
+        const online = h.status === 'ONLINE';
+        if (expected) {
             stats.expected += 1;
-            if (h.status === 'ONLINE') {
-                stats.online += 1;
-            } else {
-                stats.errors.push(h);
-            }
+            if (!online) stats.errors.push(h);
+        } else if (!online) {
+            stats.scheduled += 1;
+        }
+        if (online) stats.online += 1;
+        if (online && (h.jump_status || '').toLowerCase() === 'fail') {
+            stats.jumpFail.push(h);
+        }
+        // Interfaces que deberían estar: las de los equipos esperados y
+        // las de cualquier equipo encendido (también horario libre: si
+        // está encendido, todas sus interfaces deberían responder).
+        if (expected || online) {
+            HOST_INTERFACES.forEach(([ipField, onlineField, tag]) => {
+                if (!h[ipField]) return;
+                stats.ifacesTotal += 1;
+                if (h[onlineField]) {
+                    stats.ifacesUp += 1;
+                } else if (online) {
+                    stats.ifaceDown.push(`${h.name}:${tag}`);
+                }
+            });
         }
     });
     return stats;
@@ -417,30 +472,38 @@ function renderHosts() {
         .filter(g => !filtering || g.shown.length > 0)
         .map(g => {
             const s = locationStats(g.all);
+            // Rojo: un equipo esperado no está localizado. Naranja: todo
+            // localizado, pero alguna interfaz de un equipo encendido (o
+            // su función de salto) no está operativa. Verde: todo OK.
             const hasErrors = s.errors.length > 0;
-            const stateCls = hasErrors ? 'loc-error' : (s.expected > 0 ? 'loc-ok' : 'loc-idle');
+            const hasWarnings = s.ifaceDown.length > 0 || s.jumpFail.length > 0;
+            const stateCls = hasErrors ? 'loc-error'
+                : (hasWarnings ? 'loc-warn'
+                    : ((s.expected > 0 || s.online > 0) ? 'loc-ok' : 'loc-idle'));
             const open = Object.prototype.hasOwnProperty.call(state.locationOpen, g.key)
                 ? state.locationOpen[g.key]
-                : (filtering || hasErrors);
+                : (filtering || hasErrors || hasWarnings);
 
-            const errorNames = s.errors.map(h => h.name);
-            const extras = [];
-            if (s.scheduled > 0) extras.push(`${s.scheduled} prog.`);
-            if (s.paused > 0) extras.push(`${s.paused} paus.`);
-            const baseSummary = hasErrors
-                ? `⚠️ ${s.errors.length} ${s.errors.length === 1 ? 'error' : 'errores'}: ${errorNames.slice(0, 3).join(', ')}${errorNames.length > 3 ? '…' : ''}`
-                : (s.expected > 0 ? '✓ OK' : 'Sin esperados ahora');
-            const errorSummary = extras.length ? `${baseSummary} · ${extras.join(' · ')}` : baseSummary;
+            const detailParts = [];
+            if (hasErrors) detailParts.push(`No localizados: ${s.errors.map(h => h.name).join(', ')}`);
+            if (s.ifaceDown.length > 0) detailParts.push(`Interfaces caídas: ${s.ifaceDown.join(', ')}`);
+            if (s.jumpFail.length > 0) detailParts.push(`Salto no operativo: ${s.jumpFail.map(h => h.name).join(', ')}`);
+            if (s.scheduled > 0) detailParts.push(`${s.scheduled} fuera de horario/libre apagados`);
+            if (s.paused > 0) detailParts.push(`${s.paused} pausados`);
+            const headerTitle = detailParts.join(' · ') || 'Todo operativo';
+            const stateIcon = hasErrors || hasWarnings ? '⚠' : '✓';
 
             return `
             <section class="loc-group ${stateCls}${open ? ' open' : ''}" data-loc-key="${g.key}">
                 <button type="button" class="loc-group-header" onclick="toggleLocationGroup('${g.key}')"
-                        aria-expanded="${open}" title="${esc(errorNames.join(', '))}">
+                        aria-expanded="${open}" title="${esc(headerTitle)}">
                     <span class="loc-group-chevron" aria-hidden="true">▸</span>
                     <span class="loc-group-dot" aria-hidden="true"></span>
                     <span class="loc-group-name">${esc(g.icon)} ${esc(g.name)}</span>
-                    <span class="loc-group-count" title="Conectados / esperados ahora">${s.online}/${s.expected}</span>
-                    <span class="loc-group-summary">${esc(errorSummary)}</span>
+                    <span class="loc-group-metrics">
+                        <span title="Hosts registrados en la ubicación"><b>${s.total}</b> reg</span>·<span title="Deberían estar encendidos ahora"><b>${s.expected}</b> deb</span>·<span title="Están encendidos"><b>${s.online}</b> on</span>·<span title="Máquinas de salto operativas">🔀<b>${s.jumpOk}</b></span>·<span title="Interfaces disponibles / que deberían estar">🌐<b>${s.ifacesUp}/${s.ifacesTotal}</b></span>
+                    </span>
+                    <span class="loc-group-state" aria-hidden="true">${stateIcon}</span>
                 </button>
                 <div class="loc-group-body">
                     ${g.shown.length > 0

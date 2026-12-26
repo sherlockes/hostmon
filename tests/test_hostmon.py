@@ -2572,22 +2572,31 @@ def test_zerotier_switch_unconfigured(client, monkeypatch):
 
 
 def test_hosts_grouped_by_location_ui():
-    """La pestaña Hosts agrupa por ubicación con desplegables verde/rojo."""
+    """La pestaña Hosts agrupa por ubicación con desplegables de estado."""
     base = os.path.join(os.path.dirname(__file__), "..", "app", "static")
     with open(os.path.join(base, "app.js"), encoding="utf-8") as fh:
         js = fh.read()
     with open(os.path.join(base, "styles.css"), encoding="utf-8") as fh:
         css = fh.read()
 
-    # Agrupación y conteo conectados/esperados; los programados y
-    # pausados no cuentan como error.
+    # Métricas de cabecera en una línea: registrados, deberían estar
+    # encendidos, encendidos, saltos operativos e interfaces disp/total.
     assert "function locationStats(hosts)" in js
-    assert "OFFLINE (Scheduled)" in js
-    assert "loc-group-count" in js and "${s.online}/${s.expected}" in js
+    assert "loc-group-metrics" in js
+    assert "${s.total}</b> reg" in js
+    assert "${s.expected}</b> deb" in js
+    assert "${s.online}</b> on" in js
+    assert "🔀<b>${s.jumpOk}</b>" in js
+    assert "🌐<b>${s.ifacesUp}/${s.ifacesTotal}</b>" in js
     assert "Sin ubicación" in js
+    # Horario libre no cuenta como esperado, pero si está encendido
+    # todas sus interfaces deberían responder.
+    assert "ON_DEMAND_SCHEDULES" in js and "'libre'" in js
+    assert "function hostExpectedNow(h" in js
     # Desplegable con estado persistente entre refrescos.
     assert "function toggleLocationGroup(key)" in js
     assert "state.locationOpen" in js
-    # Verde si OK, rojo si hay errores.
+    # Verde todo OK, naranja interfaz caída, rojo equipo no localizado.
     assert ".loc-group.loc-ok" in css
+    assert ".loc-group.loc-warn" in css
     assert ".loc-group.loc-error" in css

@@ -267,6 +267,7 @@ html, body {
 
 .loc-group.loc-ok { border-left-color: #10b981; background: rgba(16, 185, 129, 0.07); }
 .loc-group.loc-error { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.09); }
+.loc-group.loc-warn { border-left-color: #f59e0b; background: rgba(245, 158, 11, 0.09); }
 .loc-group.loc-idle { border-left-color: #475569; }
 
 .loc-group-header {
@@ -303,6 +304,7 @@ html, body {
 
 .loc-ok .loc-group-dot { background: #10b981; box-shadow: 0 0 6px rgba(16, 185, 129, 0.8); }
 .loc-error .loc-group-dot { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.8); }
+.loc-warn .loc-group-dot { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.8); }
 
 .loc-group-name {
     flex: 0 1 auto;
@@ -313,31 +315,45 @@ html, body {
     text-overflow: ellipsis;
 }
 
-.loc-group-count {
+/* Métricas en una sola línea: reg · deb · on · salto · interfaces */
+.loc-group-metrics {
+    flex: none;
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.loc-group-metrics b {
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 800;
+}
+
+.loc-error .loc-group-metrics b { color: #fca5a5; }
+.loc-warn .loc-group-metrics b { color: #fcd34d; }
+.loc-ok .loc-group-metrics b { color: #6ee7b7; }
+
+.loc-group-state {
     flex: none;
     font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    padding: 1px 8px;
-    border-radius: 999px;
-    background: rgba(148, 163, 184, 0.16);
+    font-size: 14px;
 }
 
-.loc-ok .loc-group-count { color: #34d399; background: rgba(16, 185, 129, 0.16); }
-.loc-error .loc-group-count { color: #f87171; background: rgba(239, 68, 68, 0.16); }
+.loc-ok .loc-group-state { color: #34d399; }
+.loc-error .loc-group-state { color: #f87171; }
+.loc-warn .loc-group-state { color: #fbbf24; }
+.loc-idle .loc-group-state { color: var(--text-muted); }
 
-.loc-group-summary {
-    flex: 1;
-    min-width: 0;
-    text-align: right;
-    font-size: 12.5px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+@media (max-width: 560px) {
+    .loc-group-header { gap: 6px; padding: 9px 8px; }
+    .loc-group-metrics { gap: 3px; font-size: 11px; }
+    .loc-group-metrics b { font-size: 12.5px; }
 }
-
-.loc-ok .loc-group-summary { color: #34d399; font-weight: 700; }
-.loc-error .loc-group-summary { color: #fca5a5; font-weight: 600; }
-.loc-idle .loc-group-summary { color: var(--text-muted); }
 
 .loc-group-body {
     display: none;
