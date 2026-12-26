@@ -2600,3 +2600,20 @@ def test_hosts_grouped_by_location_ui():
     assert ".loc-group.loc-ok" in css
     assert ".loc-group.loc-warn" in css
     assert ".loc-group.loc-error" in css
+
+
+def test_location_icon_picker():
+    """El icono de ubicación se elige en un desplegable, no se teclea."""
+    base = os.path.join(os.path.dirname(__file__), "..", "app")
+    with open(os.path.join(base, "templates", "index.html"), encoding="utf-8") as fh:
+        html = fh.read()
+    with open(os.path.join(base, "static", "app.js"), encoding="utf-8") as fh:
+        js = fh.read()
+
+    assert '<select id="locIcon">' in html
+    assert "🏡 Casa de pueblo" in html
+    assert "🏢 Piso de ciudad" in html
+    assert "☁️ Alojamiento en la nube" in html
+    # Un emoji previo distinto se conserva como opción al editar.
+    assert "function setLocationIcon(icon)" in js
+    assert "Icono actual" in js

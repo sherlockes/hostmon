@@ -1047,10 +1047,31 @@ async function deleteNetwork(netId, name) {
     }
 }
 
+const LOCATION_ICONS = [
+    ['🏡', '🏡 Casa de pueblo'],
+    ['🏢', '🏢 Piso de ciudad'],
+    ['☁️', '☁️ Alojamiento en la nube'],
+    ['📍', '📍 Otra ubicación'],
+];
+
+// Desplegable de icono; si la ubicación ya tenía un emoji distinto, se
+// conserva como opción "actual" para no cambiarlo sin querer al editar.
+function setLocationIcon(icon) {
+    const select = document.getElementById('locIcon');
+    const current = icon || '📍';
+    const options = LOCATION_ICONS.some(([value]) => value === current)
+        ? LOCATION_ICONS
+        : [[current, `${current} Icono actual`], ...LOCATION_ICONS];
+    select.innerHTML = options
+        .map(([value, label]) => `<option value="${esc(value)}">${esc(label)}</option>`)
+        .join('');
+    select.value = current;
+}
+
 function openLocationModal(locId = null) {
     document.getElementById('locationForm').reset();
     document.getElementById('locId').value = '';
-    document.getElementById('locIcon').value = '📍';
+    setLocationIcon('📍');
     document.getElementById('locColor').value = '#3b82f6';
     document.getElementById('locNetwork').value = '';
     document.getElementById('locationModalTitle').textContent = locId ? 'Editar Ubicación' : 'Nueva Ubicación';
@@ -1059,7 +1080,7 @@ function openLocationModal(locId = null) {
         if (l) {
             document.getElementById('locId').value = l.id;
             document.getElementById('locName').value = l.name;
-            document.getElementById('locIcon').value = l.icon || '📍';
+            setLocationIcon(l.icon || '📍');
             document.getElementById('locColor').value = l.color || '#3b82f6';
             document.getElementById('locDesc').value = l.description || '';
             document.getElementById('locNetwork').value = l.network_id || '';
