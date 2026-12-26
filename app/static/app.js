@@ -13,6 +13,8 @@ const state = {
     activeCheckModalJobId: null,
     detailHostId: null,
     locationOpen: {},
+    draggingLocation: false,
+    suppressToggleUntil: 0,
 };
 
 const METHOD_LABELS = {
@@ -114,7 +116,7 @@ async function loadDashboard() {
 
         renderKPIs();
         populateSelects();
-        renderHosts();
+        if (!state.draggingLocation) renderHosts();
         renderNetworks();
         renderLocations();
         renderSettings();
@@ -421,10 +423,81 @@ function locationStats(hosts) {
 }
 
 function toggleLocationGroup(key) {
+    if (Date.now() < state.suppressToggleUntil) return;
     const section = document.querySelector(`.loc-group[data-loc-key="${key}"]`);
     const currentlyOpen = section ? section.classList.contains('open') : false;
     state.locationOpen[key] = !currentlyOpen;
     renderHosts();
+}
+
+// Arrastrar una ubicación por su asa ⠿ para personalizar el orden.
+// Funciona con ratón y con el dedo (pointer events); el orden se guarda
+// en el servidor (sort_order) y se aplica también en la pestaña Ubicaciones.
+function startLocationDrag(event, locId) {
+    if (event.button !== undefined && event.button > 0) return;
+    const handle = event.currentTarget;
+    const section = handle.closest('.loc-group');
+    const grid = document.getElementById('hostsGrid');
+    if (!section || !grid) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const startOrder = state.locations.map(l => l.id);
+    let moved = false;
+    section.classList.add('dragging');
+    state.draggingLocation = true;
+    // Escuchar en window: al mover la sección en el DOM se perdería la
+    // captura del puntero si estuviera en el asa.
+
+    const onMove = (ev) => {
+        const y = ev.clientY;
+        const others = Array.from(grid.querySelectorAll('.loc-group:not(.dragging)'));
+        const target = others.find(sec => {
+            const r = sec.getBoundingClientRect();
+            return y < r.top + r.height / 2;
+        });
+        const before = section.nextElementSibling;
+        if (target) {
+            if (section.nextElementSibling !== target) grid.insertBefore(section, target);
+        } else {
+            const orphan = grid.querySelector('.loc-group[data-loc-key="loc-none"]');
+            if (orphan && orphan !== section) {
+                if (section.nextElementSibling !== orphan) grid.insertBefore(section, orphan);
+            } else if (grid.lastElementChild !== section) {
+                grid.appendChild(section);
+            }
+        }
+        if (section.nextElementSibling !== before) moved = true;
+    };
+
+    const onUp = async () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        section.classList.remove('dragging');
+        state.draggingLocation = false;
+        state.suppressToggleUntil = Date.now() + 400;
+        if (!moved) return;
+        const ids = Array.from(grid.querySelectorAll('.loc-group[data-loc-id]'))
+            .map(sec => Number(sec.dataset.locId));
+        if (ids.join(',') === startOrder.join(',')) return;
+        const byId = new Map(state.locations.map(l => [l.id, l]));
+        state.locations = ids.map(id => byId.get(id)).filter(Boolean);
+        renderLocations();
+        try {
+            await apiFetch('/api/locations/order', {
+                method: 'PUT',
+                body: JSON.stringify({ ids }),
+            });
+            showToast('Orden de ubicaciones guardado');
+        } catch (err) {
+            showToast(err.message);
+            loadDashboard();
+        }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
 }
 
 function renderHosts() {
@@ -449,6 +522,7 @@ function renderHosts() {
     const knownIds = new Set(state.locations.map(l => String(l.id)));
     const groups = state.locations.map(l => ({
         key: `loc-${l.id}`,
+        locId: l.id,
         name: l.name,
         icon: l.icon || '📍',
         color: l.color || '#3b82f6',
@@ -493,12 +567,16 @@ function renderHosts() {
             const headerTitle = detailParts.join(' · ') || 'Todo operativo';
             const stateIcon = hasErrors || hasWarnings ? '⚠' : '✓';
 
+            const dragHandle = (g.locId && !filtering)
+                ? `<span class="loc-drag-handle" title="Arrastrar para reordenar" onpointerdown="startLocationDrag(event, ${g.locId})">⠿</span>`
+                : '<span class="loc-group-dot" aria-hidden="true"></span>';
+
             return `
-            <section class="loc-group ${stateCls}${open ? ' open' : ''}" data-loc-key="${g.key}">
+            <section class="loc-group ${stateCls}${open ? ' open' : ''}" data-loc-key="${g.key}"${g.locId ? ` data-loc-id="${g.locId}"` : ''}>
                 <button type="button" class="loc-group-header" onclick="toggleLocationGroup('${g.key}')"
                         aria-expanded="${open}" title="${esc(headerTitle)}">
+                    ${dragHandle}
                     <span class="loc-group-chevron" aria-hidden="true">▸</span>
-                    <span class="loc-group-dot" aria-hidden="true"></span>
                     <span class="loc-group-name">${esc(g.icon)} ${esc(g.name)}</span>
                     <span class="loc-group-metrics">
                         <span title="Hosts registrados en la ubicación"><b>${s.total}</b> reg</span>·<span title="Deberían estar encendidos ahora"><b>${s.expected}</b> deb</span>·<span title="Están encendidos"><b>${s.online}</b> on</span>·<span title="Máquinas de salto operativas">🔀<b>${s.jumpOk}</b></span>·<span title="Interfaces disponibles / que deberían estar">🌐<b>${s.ifacesUp}/${s.ifacesTotal}</b></span>

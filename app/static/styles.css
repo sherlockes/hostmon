@@ -302,6 +302,35 @@ html, body {
     background: #475569;
 }
 
+/* Asa para arrastrar la ubicación y personalizar el orden */
+.loc-drag-handle {
+    flex: none;
+    width: 16px;
+    text-align: center;
+    font-size: 15px;
+    line-height: 1;
+    color: var(--text-muted);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    padding: 6px 0;
+    margin: -6px 0;
+}
+
+.loc-ok .loc-drag-handle { color: #34d399; }
+.loc-error .loc-drag-handle { color: #f87171; }
+.loc-warn .loc-drag-handle { color: #fbbf24; }
+
+.loc-group.dragging {
+    opacity: 0.92;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    outline: 1px dashed rgba(148, 163, 184, 0.55);
+    outline-offset: -1px;
+}
+
+.loc-group.dragging .loc-drag-handle { cursor: grabbing; }
+
 .loc-ok .loc-group-dot { background: #10b981; box-shadow: 0 0 6px rgba(16, 185, 129, 0.8); }
 .loc-error .loc-group-dot { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.8); }
 .loc-warn .loc-group-dot { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.8); }

@@ -2618,3 +2618,39 @@ def test_location_icon_picker():
     # Un emoji previo distinto se conserva como opción al editar.
     assert "function setLocationIcon(icon)" in js
     assert "Icono actual" in js
+
+
+def test_locations_custom_order(client):
+    """El orden de ubicaciones se puede personalizar y persiste."""
+    locs = client.get("/api/locations").json()
+    assert [l["name"] for l in locs[:3]] == ["Casa", "Pueblo", "Cloud / VPS"]
+
+    reversed_ids = [l["id"] for l in reversed(locs)]
+    r = client.put("/api/locations/order", json={"ids": reversed_ids})
+    assert r.status_code == 200
+    assert [l["id"] for l in r.json()] == reversed_ids
+    # Persiste en el listado y en el dashboard.
+    assert [l["id"] for l in client.get("/api/locations").json()] == reversed_ids
+    dash = client.get("/api/dashboard").json()
+    assert [l["id"] for l in dash["locations"]] == reversed_ids
+
+    # Una ubicación nueva va al final, no rompe el orden guardado.
+    r_new = client.post("/api/locations", json={"name": "Movilidad", "icon": "📱"})
+    assert r_new.status_code == 201
+    names = [l["name"] for l in client.get("/api/locations").json()]
+    assert names[-1] == "Movilidad"
+
+
+def test_location_drag_ui():
+    """Los desplegables de ubicación se arrastran por el asa ⠿."""
+    base = os.path.join(os.path.dirname(__file__), "..", "app", "static")
+    with open(os.path.join(base, "app.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    with open(os.path.join(base, "styles.css"), encoding="utf-8") as fh:
+        css = fh.read()
+
+    assert "function startLocationDrag(event, locId)" in js
+    assert "loc-drag-handle" in js and "⠿" in js
+    assert "/api/locations/order" in js
+    assert "touch-action: none" in css
+    assert ".loc-group.dragging" in css

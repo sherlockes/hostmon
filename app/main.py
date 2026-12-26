@@ -58,6 +58,10 @@ class LocationPayload(BaseModel):
     network_id: Optional[int] = None
 
 
+class LocationOrderPayload(BaseModel):
+    ids: List[int] = Field(default_factory=list, max_length=200)
+
+
 class NetworkPayload(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     type: str = Field("local", pattern="^(local|remote|zerotier|tailscale|wireguard|public)$")
@@ -262,6 +266,11 @@ async def api_wake_host(host_id: int):
 @app.get("/api/locations")
 async def api_list_locations():
     return database.list_locations()
+
+
+@app.put("/api/locations/order")
+async def api_reorder_locations(payload: LocationOrderPayload):
+    return database.reorder_locations(payload.ids)
 
 
 @app.post("/api/locations", status_code=201)

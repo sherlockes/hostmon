@@ -83,6 +83,7 @@ def init_db() -> None:
                 icon TEXT NOT NULL DEFAULT '📍',
                 color TEXT NOT NULL DEFAULT '#3b82f6',
                 network_id INTEGER REFERENCES networks(id) ON DELETE SET NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             );
 
@@ -146,6 +147,12 @@ def init_db() -> None:
         loc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(locations)").fetchall()}
         if "network_id" not in loc_cols:
             conn.execute("ALTER TABLE locations ADD COLUMN network_id INTEGER REFERENCES networks(id) ON DELETE SET NULL")
+        if "sort_order" not in loc_cols:
+            conn.execute("ALTER TABLE locations ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
+            # Conservar el orden alfabético que se veía hasta ahora.
+            rows = conn.execute("SELECT id FROM locations ORDER BY name COLLATE NOCASE ASC").fetchall()
+            for pos, row in enumerate(rows):
+                conn.execute("UPDATE locations SET sort_order = ? WHERE id = ?", (pos, row["id"]))
         for legacy_col in ("jump_host", "jump_user", "jump_port"):
             if legacy_col in loc_cols:
                 try:
@@ -188,12 +195,12 @@ def init_db() -> None:
 
         if loc_count == 0:
             default_locations = [
-                ("Casa", "Red doméstica principal", "🏠", "#3b82f6", now),
-                ("Pueblo", "Ubicación remota secundaria", "🏡", "#8b5cf6", now),
-                ("Cloud / VPS", "Servidores en la nube", "☁️", "#06b6d4", now),
+                ("Casa", "Red doméstica principal", "🏠", "#3b82f6", 0, now),
+                ("Pueblo", "Ubicación remota secundaria", "🏡", "#8b5cf6", 1, now),
+                ("Cloud / VPS", "Servidores en la nube", "☁️", "#06b6d4", 2, now),
             ]
             conn.executemany(
-                "INSERT INTO locations (name, description, icon, color, created_at) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO locations (name, description, icon, color, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                 default_locations,
             )
 
@@ -288,7 +295,7 @@ def list_locations() -> List[Dict[str, Any]]:
             LEFT JOIN networks ln ON ln.id = l.network_id
             LEFT JOIN hosts h ON h.location_id = l.id
             GROUP BY l.id
-            ORDER BY l.name COLLATE NOCASE ASC
+            ORDER BY l.sort_order ASC, l.name COLLATE NOCASE ASC
             """
         ).fetchall()
         return [dict(r) for r in rows]
@@ -303,10 +310,13 @@ def get_location(location_id: int) -> Optional[Dict[str, Any]]:
 def create_location(data: Dict[str, Any]) -> Dict[str, Any]:
     now = utc_now_iso()
     with get_conn() as conn:
+        next_order = conn.execute(
+            "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM locations"
+        ).fetchone()[0]
         cur = conn.execute(
             """
-            INSERT INTO locations (name, description, icon, color, network_id, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO locations (name, description, icon, color, network_id, sort_order, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 data["name"].strip(),
@@ -314,6 +324,7 @@ def create_location(data: Dict[str, Any]) -> Dict[str, Any]:
                 (data.get("icon") or "📍").strip(),
                 (data.get("color") or "#3b82f6").strip(),
                 data.get("network_id") or None,
+                next_order,
                 now,
             ),
         )
@@ -348,6 +359,20 @@ def delete_location(location_id: int) -> bool:
     with get_conn() as conn:
         cur = conn.execute("DELETE FROM locations WHERE id = ?", (location_id,))
         return cur.rowcount > 0
+
+
+def reorder_locations(ids: List[int]) -> List[Dict[str, Any]]:
+    """Guarda el orden personalizado de las ubicaciones (arrastrar y soltar)."""
+    with get_conn() as conn:
+        known = {r["id"] for r in conn.execute("SELECT id FROM locations").fetchall()}
+        ordered = [i for i in dict.fromkeys(ids) if i in known]
+        # Las no mencionadas conservan su orden relativo al final.
+        rest = [r["id"] for r in conn.execute(
+            "SELECT id FROM locations ORDER BY sort_order ASC, name COLLATE NOCASE ASC"
+        ).fetchall() if r["id"] not in ordered]
+        for pos, loc_id in enumerate(ordered + rest):
+            conn.execute("UPDATE locations SET sort_order = ? WHERE id = ?", (pos, loc_id))
+    return list_locations()
 
 
 # ───────────────── NETWORKS ─────────────────
