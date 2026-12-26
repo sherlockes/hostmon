@@ -1051,6 +1051,7 @@ const LOCATION_ICONS = [
     ['🏡', '🏡 Casa de pueblo'],
     ['🏢', '🏢 Piso de ciudad'],
     ['☁️', '☁️ Alojamiento en la nube'],
+    ['📱', '📱 Aparatos en movilidad'],
     ['📍', '📍 Otra ubicación'],
 ];
 

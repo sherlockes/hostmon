@@ -2614,6 +2614,7 @@ def test_location_icon_picker():
     assert "🏡 Casa de pueblo" in html
     assert "🏢 Piso de ciudad" in html
     assert "☁️ Alojamiento en la nube" in html
+    assert "📱 Aparatos en movilidad" in html
     # Un emoji previo distinto se conserva como opción al editar.
     assert "function setLocationIcon(icon)" in js
     assert "Icono actual" in js
