@@ -12,6 +12,7 @@ const state = {
     checkPollTimers: {},
     activeCheckModalJobId: null,
     detailHostId: null,
+    locationOpen: {},
 };
 
 const METHOD_LABELS = {
@@ -233,19 +234,7 @@ function shortStatusLabel(status) {
     return status || 'UNKNOWN';
 }
 
-function renderHosts() {
-    const grid = document.getElementById('hostsGrid');
-    const hosts = filteredHosts();
-    if (hosts.length === 0) {
-        grid.innerHTML = `
-            <div class="empty-state">
-                <p>No hay hosts que coincidan con el filtro.</p>
-                <button class="primary-btn" onclick="openHostModal()">+ Añadir primer host</button>
-            </div>`;
-        return;
-    }
-
-    grid.innerHTML = hosts.map(h => {
+function hostCardHtml(h) {
         const sk = statusKey(h.status);
         const jd = jumpDotInfo(h);
         const ips = [];
@@ -256,9 +245,6 @@ function renderHosts() {
 
         const methodLabel = METHOD_LABELS[h.monitor_method] || h.monitor_method || 'ping';
         const targetLabel = (h.monitor_target && h.monitor_target !== 'auto') ? ` · ${h.monitor_target}` : '';
-        const locBadge = h.location_name
-            ? `<span class="pc-chip" style="border-color:${esc(h.location_color || '#3b82f6')}55" title="Ubicación: ${esc(h.location_name)}">${esc(h.location_icon || '📍')} ${esc(h.location_name)}</span>`
-            : '';
         const netBadge = h.network_name
             ? `<span class="pc-chip" style="border-color:${esc(h.network_color || '#10b981')}55" title="Red: ${esc(h.network_name)}">🌐 ${esc(h.network_name)}</span>`
             : '';
@@ -342,7 +328,7 @@ function renderHosts() {
                         ${macChip}${macDetectedWarnChip}
                     </div>
                     <div class="host-pc-meta-top">
-                        ${locBadge}${netBadge}${methodBadge}${latencyBadge}${statusBadge}
+                        ${netBadge}${methodBadge}${latencyBadge}${statusBadge}
                     </div>
                 </div>
                 <div class="host-line-2${ips.length ? '' : ' host-line-2-empty'}">
@@ -353,7 +339,116 @@ function renderHosts() {
                 </div>
             </article>
         `;
-    }).join('');
+}
+
+// ───────────────── HOSTS AGRUPADOS POR UBICACIÓN ─────────────────
+
+// "Esperados" = equipos que deberían estar conectados ahora: habilitados
+// y dentro de su horario. Los programados (fuera de horario) y los
+// pausados no cuentan como error.
+function locationStats(hosts) {
+    const stats = { total: hosts.length, expected: 0, online: 0, errors: [], scheduled: 0, paused: 0 };
+    hosts.forEach(h => {
+        if (h.enabled === false) {
+            stats.paused += 1;
+        } else if (h.status === 'OFFLINE (Scheduled)') {
+            stats.scheduled += 1;
+        } else {
+            stats.expected += 1;
+            if (h.status === 'ONLINE') {
+                stats.online += 1;
+            } else {
+                stats.errors.push(h);
+            }
+        }
+    });
+    return stats;
+}
+
+function toggleLocationGroup(key) {
+    const section = document.querySelector(`.loc-group[data-loc-key="${key}"]`);
+    const currentlyOpen = section ? section.classList.contains('open') : false;
+    state.locationOpen[key] = !currentlyOpen;
+    renderHosts();
+}
+
+function renderHosts() {
+    const grid = document.getElementById('hostsGrid');
+    const visible = filteredHosts();
+    if (state.hosts.length === 0) {
+        grid.innerHTML = `
+            <div class="empty-state">
+                <p>No hay hosts todavía.</p>
+                <button class="primary-btn" onclick="openHostModal()">+ Añadir primer host</button>
+            </div>`;
+        return;
+    }
+    if (visible.length === 0) {
+        grid.innerHTML = `
+            <div class="empty-state">
+                <p>No hay hosts que coincidan con el filtro.</p>
+            </div>`;
+        return;
+    }
+
+    const knownIds = new Set(state.locations.map(l => String(l.id)));
+    const groups = state.locations.map(l => ({
+        key: `loc-${l.id}`,
+        name: l.name,
+        icon: l.icon || '📍',
+        color: l.color || '#3b82f6',
+        all: state.hosts.filter(h => String(h.location_id) === String(l.id)),
+        shown: visible.filter(h => String(h.location_id) === String(l.id)),
+    }));
+    const orphanAll = state.hosts.filter(h => !h.location_id || !knownIds.has(String(h.location_id)));
+    if (orphanAll.length > 0) {
+        groups.push({
+            key: 'loc-none',
+            name: 'Sin ubicación',
+            icon: '❔',
+            color: '#64748b',
+            all: orphanAll,
+            shown: visible.filter(h => !h.location_id || !knownIds.has(String(h.location_id))),
+        });
+    }
+
+    const filtering = state.statusFilter !== 'all';
+    grid.innerHTML = groups
+        .filter(g => !filtering || g.shown.length > 0)
+        .map(g => {
+            const s = locationStats(g.all);
+            const hasErrors = s.errors.length > 0;
+            const stateCls = hasErrors ? 'loc-error' : (s.expected > 0 ? 'loc-ok' : 'loc-idle');
+            const open = Object.prototype.hasOwnProperty.call(state.locationOpen, g.key)
+                ? state.locationOpen[g.key]
+                : (filtering || hasErrors);
+
+            const errorNames = s.errors.map(h => h.name);
+            const extras = [];
+            if (s.scheduled > 0) extras.push(`${s.scheduled} prog.`);
+            if (s.paused > 0) extras.push(`${s.paused} paus.`);
+            const baseSummary = hasErrors
+                ? `⚠️ ${s.errors.length} ${s.errors.length === 1 ? 'error' : 'errores'}: ${errorNames.slice(0, 3).join(', ')}${errorNames.length > 3 ? '…' : ''}`
+                : (s.expected > 0 ? '✓ OK' : 'Sin esperados ahora');
+            const errorSummary = extras.length ? `${baseSummary} · ${extras.join(' · ')}` : baseSummary;
+
+            return `
+            <section class="loc-group ${stateCls}${open ? ' open' : ''}" data-loc-key="${g.key}">
+                <button type="button" class="loc-group-header" onclick="toggleLocationGroup('${g.key}')"
+                        aria-expanded="${open}" title="${esc(errorNames.join(', '))}">
+                    <span class="loc-group-chevron" aria-hidden="true">▸</span>
+                    <span class="loc-group-dot" aria-hidden="true"></span>
+                    <span class="loc-group-name">${esc(g.icon)} ${esc(g.name)}</span>
+                    <span class="loc-group-count" title="Conectados / esperados ahora">${s.online}/${s.expected}</span>
+                    <span class="loc-group-summary">${esc(errorSummary)}</span>
+                </button>
+                <div class="loc-group-body">
+                    ${g.shown.length > 0
+                        ? g.shown.map(hostCardHtml).join('')
+                        : '<p class="loc-group-empty">Sin equipos en esta ubicación.</p>'}
+                </div>
+            </section>`;
+        }).join('');
 }
 
 function renderNetworks() {

@@ -2569,3 +2569,25 @@ def test_zerotier_switch_unconfigured(client, monkeypatch):
     status = client.get("/api/zerotier/switch").json()
     assert status["configured"] is False
     assert client.post("/api/zerotier/switch/disable").status_code == 502
+
+
+def test_hosts_grouped_by_location_ui():
+    """La pestaña Hosts agrupa por ubicación con desplegables verde/rojo."""
+    base = os.path.join(os.path.dirname(__file__), "..", "app", "static")
+    with open(os.path.join(base, "app.js"), encoding="utf-8") as fh:
+        js = fh.read()
+    with open(os.path.join(base, "styles.css"), encoding="utf-8") as fh:
+        css = fh.read()
+
+    # Agrupación y conteo conectados/esperados; los programados y
+    # pausados no cuentan como error.
+    assert "function locationStats(hosts)" in js
+    assert "OFFLINE (Scheduled)" in js
+    assert "loc-group-count" in js and "${s.online}/${s.expected}" in js
+    assert "Sin ubicación" in js
+    # Desplegable con estado persistente entre refrescos.
+    assert "function toggleLocationGroup(key)" in js
+    assert "state.locationOpen" in js
+    # Verde si OK, rojo si hay errores.
+    assert ".loc-group.loc-ok" in css
+    assert ".loc-group.loc-error" in css
